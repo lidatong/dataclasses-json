@@ -296,6 +296,11 @@ def _decode_generic(type_, value, infer_missing):
         res = type_(value)
     # FIXME this is a hack to fix a deeper underlying issue. A refactor is due.
     elif _is_collection(type_):
+        if _issubclass_safe(type_, bytes):
+            if _isinstance_safe(value, type_):
+                return value
+            if isinstance(value, (bytes, bytearray, str)):
+                return type_(value)
         if _is_mapping(type_) and not _is_counter(type_):
             k_type, v_type = _get_type_args(type_, (Any, Any))
             # a mapping type has `.keys()` and `.values()`
@@ -315,7 +320,10 @@ def _decode_generic(type_, value, infer_missing):
             xs = _decode_items(_get_type_arg_param(type_, 0), value, infer_missing)
 
         collection_type = _resolve_collection_type_to_decode_to(type_)
-        res = collection_type(xs)
+        if type_ is not bytes and _issubclass_safe(collection_type, bytes):
+            res = collection_type(bytes(xs))
+        else:
+            res = collection_type(xs)
     elif _is_generic_dataclass(type_):
         origin = _get_type_origin(type_)
         res = _decode_dataclass(origin, value, infer_missing)

@@ -340,8 +340,8 @@ def _decode_generic(type_, value, infer_missing):
                             continue
                 if res == value:
                     warnings.warn(
-                        f"Failed to decode {value} Union dataclasses."
-                        f"Expected Union to include a matching dataclass and it didn't."
+                        "Failed to decode Union dataclasses. "
+                        "Expected Union to include a matching dataclass and it didn't."
                     )
     return res
 

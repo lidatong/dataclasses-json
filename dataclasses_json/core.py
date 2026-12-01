@@ -360,6 +360,8 @@ def _decode_dict_keys(key_type, xs, infer_missing):
     #   as having key type parameter to be TypeVar('KT')
     if key_type is None or key_type == Any or isinstance(key_type, TypeVar):
         decode_function = key_type = (lambda x: x)
+    elif _has_decoder_in_global_config(key_type):
+        return iter(_decode_items(key_type, xs, infer_missing))
     # handle a nested python dict that has tuples for keys. E.g. for
     # Dict[Tuple[int], int], key_type will be typing.Tuple[int], but
     # decode_function should be tuple, so map() doesn't break.
@@ -422,12 +424,15 @@ def _resolve_collection_type_to_decode_to(type_):
     return collections_abc_type_to_implementation_type.get(collection_type, collection_type)
 
 
-def _asdict(obj, encode_json=False):
+def _asdict(obj, encode_json=False, _check_global_encoder=False):
     """
     A re-implementation of `asdict` (based on the original in the `dataclasses`
     source) to support arbitrary Collection and Mapping types.
     """
-    if is_dataclass(obj):
+    if _check_global_encoder and _has_encoder_in_global_config(type(obj)):
+        encoded = _get_encoder_in_global_config(type(obj))(obj)
+        return _encode_json_type(encoded) if encode_json else encoded
+    elif is_dataclass(obj):
         result = []
         overrides = _user_overrides_or_exts(obj)
         for field in fields(obj):
@@ -436,7 +441,8 @@ def _asdict(obj, encode_json=False):
             else:
                 value = _asdict(
                     getattr(obj, field.name),
-                    encode_json=encode_json
+                    encode_json=encode_json,
+                    _check_global_encoder=True,
                 )
             result.append((field.name, value))
 
@@ -445,16 +451,12 @@ def _asdict(obj, encode_json=False):
         return _encode_overrides(dict(result), _user_overrides_or_exts(obj),
                                  encode_json=encode_json)
     elif isinstance(obj, Mapping):
-        return dict((_asdict(k, encode_json=encode_json),
-                     _asdict(v, encode_json=encode_json)) for k, v in
+        return dict((_asdict(k, encode_json=encode_json, _check_global_encoder=True),
+                     _asdict(v, encode_json=encode_json, _check_global_encoder=True)) for k, v in
                     obj.items())
     # enum.IntFlag and enum.Flag are regarded as collections in Python 3.11, thus a check against Enum is needed
     elif isinstance(obj, Collection) and not isinstance(obj, (str, bytes, Enum)):
-        return list(_asdict(v, encode_json=encode_json) for v in obj)
-    # encoding of generics primarily relies on concrete types while decoding relies on type annotations. This makes
-    # applying encoders/decoders from global configuration inconsistent.
-    elif _has_encoder_in_global_config(type(obj)):
-        return _get_encoder_in_global_config(type(obj))(obj)
+        return list(_asdict(v, encode_json=encode_json, _check_global_encoder=True) for v in obj)
     else:
         return copy.deepcopy(obj)
 

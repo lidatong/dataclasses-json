@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from dataclasses_json import dataclass_json
 from datetime import date
@@ -30,6 +30,20 @@ class HistoricalEvents:
 @dataclass
 class PackageDelivery:
     date: Optional[date]
+
+
+@dataclass_json
+@dataclass
+class InnerItem:
+    inner_val: int
+
+
+@dataclass_json
+@dataclass
+class OuterContainer:
+    inner_list: List[InnerItem]
+    inner_dict: Dict[str, InnerItem]
+    inner_instance: InnerItem
 
 
 class TestGlobalConfig:
@@ -63,3 +77,51 @@ class TestGlobalConfig:
         assert PackageDelivery.from_json(expected_json) == package_delivery
         dataclasses_json.cfg.global_config.encoders = {}
         dataclasses_json.cfg.global_config.decoders = {}
+
+    def test_encoder_and_decoder_dataclass_in_containers(self):
+        call_count = 0
+
+        def encode_inner(inner: InnerItem) -> int:
+            nonlocal call_count
+            call_count += 1
+            return inner.inner_val
+
+        def decode_inner(val: int) -> InnerItem:
+            return InnerItem(inner_val=val)
+
+        dataclasses_json.cfg.global_config.encoders[InnerItem] = encode_inner
+        dataclasses_json.cfg.global_config.decoders[InnerItem] = decode_inner
+        try:
+            outer = OuterContainer(
+                inner_list=[InnerItem(1), InnerItem(2)],
+                inner_dict={"k": InnerItem(3)},
+                inner_instance=InnerItem(4),
+            )
+            expected_json = '{"inner_list": [1, 2], "inner_dict": {"k": 3}, "inner_instance": 4}'
+            assert outer.to_json() == expected_json
+            assert call_count == 4
+            assert OuterContainer.from_json(expected_json) == outer
+        finally:
+            dataclasses_json.cfg.global_config.encoders = {}
+            dataclasses_json.cfg.global_config.decoders = {}
+
+    def test_encoder_delegating_to_to_dict_in_containers(self):
+        def encode_inner(inner: InnerItem) -> Dict[str, int]:
+            data = inner.to_dict()
+            data["scaled"] = inner.inner_val * 10
+            return data
+
+        dataclasses_json.cfg.global_config.encoders[InnerItem] = encode_inner
+        try:
+            outer = OuterContainer(
+                inner_list=[InnerItem(2)],
+                inner_dict={"k": InnerItem(3)},
+                inner_instance=InnerItem(4),
+            )
+            assert outer.to_dict() == {
+                "inner_list": [{"inner_val": 2, "scaled": 20}],
+                "inner_dict": {"k": {"inner_val": 3, "scaled": 30}},
+                "inner_instance": {"inner_val": 4, "scaled": 40},
+            }
+        finally:
+            dataclasses_json.cfg.global_config.encoders = {}

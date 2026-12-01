@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import pytest
-from typing import Optional, Set, List
+from typing import Optional, Set, List, Union
 
 from dataclasses_json import dataclass_json
 import sys
@@ -41,3 +41,26 @@ class TestWarning:
     @pytest.mark.filterwarnings("error")
     def test_plain_type_hints_resolve_correctly(self):
         ConfigWithoutStringOptions.from_dict({"options": [{"label": "scope"}]})
+
+
+@dataclass_json
+@dataclass
+class UnionItem:
+    item_id: int
+
+
+@dataclass_json
+@dataclass
+class UnionWrapper:
+    payload: Union[UnionItem, str]
+
+
+def test_union_decode_warning_does_not_include_value():
+    with pytest.warns(UserWarning) as record:
+        decoded = UnionWrapper.from_dict({"payload": {"secret_key": "sensitive_pii_value"}})
+    assert decoded.payload == {"secret_key": "sensitive_pii_value"}
+    assert len(record) == 1
+    msg = str(record[0].message)
+    assert "Failed to decode Union dataclasses." in msg
+    assert "sensitive_pii_value" not in msg
+    assert "secret_key" not in msg

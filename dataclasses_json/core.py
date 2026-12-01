@@ -213,7 +213,7 @@ def _decode_dataclass(cls, kvs, infer_missing):
         if (field.name in overrides
                 and overrides[field.name].decoder is not None):
             # FIXME hack
-            if field_type is type(field_value):
+            if _isinstance_safe(field_value, field_type):
                 init_kwargs[field.name] = field_value
             else:
                 init_kwargs[field.name] = overrides[field.name].decoder(

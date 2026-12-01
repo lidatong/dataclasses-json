@@ -68,6 +68,16 @@ class TestTime:
         assert (DataClassWithIsoDatetime.from_json(
             self.dc_iso_json) == self.dc_iso)
 
+    @pytest.mark.skipif(sys.version_info < (3, 7),
+                        reason="requires python3.7")
+    def test_datetime_subclass_override_decode(self):
+        class FakeDatetime(datetime):
+            pass
+
+        fake_dt = FakeDatetime(2018, 11, 17, 16, 55, 28, 456753, tzinfo=self.tz)
+        decoded = DataClassWithIsoDatetime.from_dict({'created_at': fake_dt})
+        assert decoded == DataClassWithIsoDatetime(fake_dt)
+
     def test_datetime_schema_encode(self):
         assert (DataClassWithDatetime.schema().dumps(self.dc_ts)
                 == self.dc_ts_json)

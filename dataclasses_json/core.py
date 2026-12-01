@@ -71,13 +71,19 @@ def _user_overrides_or_exts(cls):
     encoders = cfg.global_config.encoders
     decoders = cfg.global_config.decoders
     mm_fields = cfg.global_config.mm_fields
+    cls_type = cls if isinstance(cls, type) else type(cls)
+    try:
+        types = get_type_hints(cls_type)
+    except (NameError, TypeError, AttributeError):
+        types = {}
     for field in fields(cls):
-        if field.type in encoders:
-            global_metadata[field.name]['encoder'] = encoders[field.type]
-        if field.type in decoders:
-            global_metadata[field.name]['decoder'] = decoders[field.type]
-        if field.type in mm_fields:
-            global_metadata[field.name]['mm_field'] = mm_fields[field.type]
+        field_type = types.get(field.name, field.type)
+        if field_type in encoders:
+            global_metadata[field.name]['encoder'] = encoders[field_type]
+        if field_type in decoders:
+            global_metadata[field.name]['decoder'] = decoders[field_type]
+        if field_type in mm_fields:
+            global_metadata[field.name]['mm_field'] = mm_fields[field_type]
     try:
         cls_config = (cls.dataclass_json_config
                       if cls.dataclass_json_config is not None else {})

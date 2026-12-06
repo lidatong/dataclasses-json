@@ -429,19 +429,26 @@ def _asdict(obj, encode_json=False):
     """
     if is_dataclass(obj):
         result = []
+        omitted_fields = set()
         overrides = _user_overrides_or_exts(obj)
         for field in fields(obj):
-            if overrides[field.name].encoder:
-                value = getattr(obj, field.name)
-            else:
-                value = _asdict(
-                    getattr(obj, field.name),
-                    encode_json=encode_json
-                )
+            value = getattr(obj, field.name)
+            override = overrides[field.name]
+            if not override.encoder:
+                try:
+                    value = _asdict(value, encode_json=encode_json)
+                except TypeError:
+                    if not override.exclude or not override.exclude(value):
+                        raise
+                    omitted_fields.add(field.name)
+                    # CatchAll handling expects its field to be present.
+                    value = None
             result.append((field.name, value))
 
         result = _handle_undefined_parameters_safe(cls=obj, kvs=dict(result),
                                                    usage="to")
+        for name in omitted_fields:
+            result.pop(name, None)
         return _encode_overrides(dict(result), _user_overrides_or_exts(obj),
                                  encode_json=encode_json)
     elif isinstance(obj, Mapping):

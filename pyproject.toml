@@ -9,7 +9,7 @@ readme = "README.md"
 repository = 'https://github.com/lidatong/dataclasses-json'
 
 [tool.poetry.dependencies]
-python = "^3.9"
+python = "^3.14"
 typing-inspect = ">=0.4.0, <1"
 marshmallow = ">=4.0.0"
 
